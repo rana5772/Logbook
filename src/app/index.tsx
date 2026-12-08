@@ -11,12 +11,11 @@ import {
   Platform,
   Pressable,
   SafeAreaView,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
-  View,
+  View
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, {
@@ -262,6 +261,86 @@ function TaskRow({
   );
 }
 
+type TabItemProps = {
+  list: TodoList;
+  isActive: boolean;
+  nextIsActive: boolean;
+  isLast: boolean;
+  canClose: boolean;
+  onSelect: (id: string) => void;
+  onClose: (list: TodoList) => void;
+};
+
+function TabItem({
+  list: l,
+  isActive,
+  nextIsActive,
+  isLast,
+  canClose,
+  onSelect,
+  onClose,
+}: TabItemProps) {
+  const drag = useReorderableDrag();
+  const left = l.todos.filter((t) => !t.done).length;
+
+  return (
+    <View className="flex-row items-end">
+      <Pressable
+        onPress={() => onSelect(l.id)}
+        onLongPress={drag}
+        delayLongPress={150}
+        className={[
+          "flex-row items-center gap-2 min-w-[112px] max-w-[184px] pl-3.5 pr-2",
+          isActive ? "h-[42px] mb-0 bg-bg" : "h-[34px] mb-[3px]",
+        ].join(" ")}
+        style={({ pressed }) =>
+          !isActive && pressed ? { backgroundColor: colors.card } : undefined
+        }
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isActive }}
+        accessibilityHint="Long press and drag to reorder"
+      >
+        {isActive && (
+          <View className="absolute top-0 left-0 right-0 h-0.5 bg-accent" />
+        )}
+        <Text
+          numberOfLines={1}
+          className={[
+            "flex-shrink flex-grow text-[13px]",
+            isActive ? "text-ink font-semibold" : "text-faint font-medium",
+          ].join(" ")}
+        >
+          {l.name}
+        </Text>
+        {left > 0 && !isActive && (
+          <Text className="text-[11px] font-semibold text-faint">{left}</Text>
+        )}
+        {canClose && (
+          <Pressable
+            onPress={() => onClose(l)}
+            hitSlop={8}
+            className="w-5 h-5 rounded-[5px] items-center justify-center"
+            style={({ pressed }) =>
+              pressed ? { backgroundColor: colors.line } : undefined
+            }
+            accessibilityRole="button"
+            accessibilityLabel={`Close ${l.name}`}
+          >
+            <Feather
+              name="x"
+              size={13}
+              color={isActive ? colors.inkSoft : colors.faint}
+            />
+          </Pressable>
+        )}
+      </Pressable>
+      {!isActive && !nextIsActive && !isLast && (
+        <View className="w-px h-3.5 bg-line mb-[13px]" />
+      )}
+    </View>
+  );
+}
+
 const groupDone = (todos: Todo[]) => [
   ...todos.filter((t) => !t.done),
   ...todos.filter((t) => t.done),
@@ -400,6 +479,10 @@ export default function App() {
     updateTodos((todos) => groupDone(reorderItems(groupDone(todos), from, to)));
   };
 
+  const reorderLists = ({ from, to }: ReorderableListReorderEvent) => {
+    setLists((prev) => reorderItems(prev, from, to));
+  };
+
   const startEdit = (todo: Todo) => {
     setEditingId(todo.id);
     setEditText(todo.title);
@@ -493,84 +576,31 @@ export default function App() {
           className="flex-1"
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          {/* Tab strip */}
+          {/* Tab strip — horizontally reorderable */}
           <View className="flex-row items-end bg-strip pt-2.5 pl-2.5">
-            <ScrollView
+            <ReorderableList
               horizontal
+              data={lists}
+              keyExtractor={(l) => l.id}
+              onReorder={reorderLists}
+              shouldUpdateActiveItem
+              cellAnimations={{ opacity: 1, transform: [] }}
               showsHorizontalScrollIndicator={false}
               style={{ flexGrow: 0, flexShrink: 1 }}
               contentContainerStyle={{ alignItems: "flex-end" }}
               keyboardShouldPersistTaps="handled"
-            >
-              {lists.map((l, i) => {
-                const isActive = l.id === active.id;
-                const nextIsActive = lists[i + 1]?.id === active.id;
-                const isLast = i === lists.length - 1;
-                const left = l.todos.filter((t) => !t.done).length;
-                return (
-                  <View key={l.id} className="flex-row items-end">
-                    <Pressable
-                      onPress={() => selectList(l.id)}
-                      onLongPress={() => openRename(l)}
-                      className={[
-                        "flex-row items-center gap-2 min-w-[112px] max-w-[184px] pl-3.5 pr-2",
-                        isActive ? "h-[42px] mb-0 bg-bg" : "h-[34px] mb-[3px]",
-                      ].join(" ")}
-                      style={({ pressed }) =>
-                        !isActive && pressed
-                          ? { backgroundColor: colors.card }
-                          : undefined
-                      }
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: isActive }}
-                    >
-                      {isActive && (
-                        <View className="absolute top-0 left-0 right-0 h-0.5 bg-accent" />
-                      )}
-                      <Text
-                        numberOfLines={1}
-                        className={[
-                          "flex-shrink flex-grow text-[13px]",
-                          isActive
-                            ? "text-ink font-semibold"
-                            : "text-faint font-medium",
-                        ].join(" ")}
-                      >
-                        {l.name}
-                      </Text>
-                      {left > 0 && !isActive && (
-                        <Text className="text-[11px] font-semibold text-faint">
-                          {left}
-                        </Text>
-                      )}
-                      {lists.length > 1 && (
-                        <Pressable
-                          onPress={() => closeList(l)}
-                          hitSlop={8}
-                          className="w-5 h-5 rounded-[5px] items-center justify-center"
-                          style={({ pressed }) =>
-                            pressed
-                              ? { backgroundColor: colors.line }
-                              : undefined
-                          }
-                          accessibilityRole="button"
-                          accessibilityLabel={`Close ${l.name}`}
-                        >
-                          <Feather
-                            name="x"
-                            size={13}
-                            color={isActive ? colors.inkSoft : colors.faint}
-                          />
-                        </Pressable>
-                      )}
-                    </Pressable>
-                    {!isActive && !nextIsActive && !isLast && (
-                      <View className="w-px h-3.5 bg-line mb-[13px]" />
-                    )}
-                  </View>
-                );
-              })}
-            </ScrollView>
+              renderItem={({ item, index }) => (
+                <TabItem
+                  list={item}
+                  isActive={item.id === active.id}
+                  nextIsActive={lists[index + 1]?.id === active.id}
+                  isLast={index === lists.length - 1}
+                  canClose={lists.length > 1}
+                  onSelect={selectList}
+                  onClose={closeList}
+                />
+              )}
+            />
             <Pressable
               onPress={addList}
               className="w-8 h-8 rounded-2xl ml-1 mr-2.5 mb-1 items-center justify-center"
