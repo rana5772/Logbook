@@ -222,7 +222,7 @@ function TaskRow({
             <Pressable
               onPress={onSaveEdit}
               hitSlop={8}
-              className="w-8 h-8 -mt-[5px] rounded-[5px] items-center justify-center"
+              className="w-8 h-[22px] rounded-[5px] items-center justify-center"
               accessibilityRole="button"
               accessibilityLabel="Save changes"
             >
@@ -231,7 +231,7 @@ function TaskRow({
             <Pressable
               onPress={onCancelEdit}
               hitSlop={8}
-              className="w-8 h-8 -mt-[5px] rounded-[5px] items-center justify-center"
+              className="w-8 h-[22px] rounded-[5px] items-center justify-center"
               accessibilityRole="button"
               accessibilityLabel="Cancel editing"
             >
@@ -242,7 +242,7 @@ function TaskRow({
           <Pressable
             onPress={() => onDelete(item.id)}
             hitSlop={8}
-            className="w-8 h-8 -mt-[5px] rounded-[5px] items-center justify-center"
+            className="w-8 h-[22px] rounded-[5px] items-center justify-center"
             style={({ pressed }) =>
               pressed ? { backgroundColor: colors.dangerSoft } : undefined
             }
