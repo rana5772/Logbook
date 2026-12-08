@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, {
+  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -51,13 +52,42 @@ type ConfirmState = {
 };
 
 const FADE_MS = 400;
-// Extra pixels to scroll past centering when a task opens for editing.
 const EDIT_SCROLL_EXTRA = 60;
 
-// Dips a row's opacity and fades it back in whenever `trigger` changes,
-// so a task visibly fades as it moves between the unfinished/finished groups.
-// Uses Reanimated (same engine as the drag list) so the two never fight
-// over the same native view, which is what left blank slots after a drop.
+// Colors used for Feather icons, StatusBar, selection/placeholder props,
+// and Reanimated interpolations (which can't read Tailwind classes).
+const colors = {
+  strip: "#0F1115",
+  bg: "#171A20",
+  card: "#1F232B",
+  cardDone: "#1A1D23",
+  inputBg: "#0d0c08",
+  inputBgFocused: "#0d0c08",
+  line: "#2A2F39",
+  ink: "#EEF0F3",
+  inkSoft: "#B4BAC5",
+  faint: "#6B7280",
+  accent: "#F5B83D",
+  accentBtn: "#E0A83A",
+  accentSoft: "rgba(245, 184, 61, 0.14)",
+  onAccent: "#0d0c08",
+  danger: "#FF6B6B",
+  dangerSoft: "rgba(255, 107, 107, 0.14)",
+  backdrop: "rgba(0, 0, 0, 0.6)",
+};
+
+// Small style objects for things Tailwind can't express cleanly
+// (native shadow offsets, Reanimated-driven views, etc.)
+const shadowStyles = StyleSheet.create({
+  dragging: {
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+});
+
 function FadeRow({
   trigger,
   children,
@@ -93,7 +123,6 @@ type TaskRowProps = {
   onDelete: (id: string) => void;
 };
 
-// Each row is its own component because the drag hooks must run inside a list cell.
 function TaskRow({
   item,
   isEditing,
@@ -108,21 +137,41 @@ function TaskRow({
   const drag = useReorderableDrag();
   const isDragging = useIsActive();
 
+  // Drive border color on the UI thread so drag/edit outlines update
+  // instantly without waiting for a JS re-render.
+  // 0 = default (line / cardDone), 1 = accent (editing or dragging)
+  const borderProgress = useSharedValue(0);
+  const target = isDragging || isEditing ? 1 : 0;
+
+  useEffect(() => {
+    borderProgress.value = withTiming(target, { duration: 150 });
+  }, [target, borderProgress]);
+
+  const animatedBorder = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(
+      borderProgress.value,
+      [0, 1],
+      [item.done ? colors.cardDone : colors.line, colors.accent],
+    ),
+  }));
+
   return (
     <FadeRow trigger={item.done}>
-      <View
-        style={[
-          styles.row,
-          item.done && styles.rowDone,
-          isEditing && styles.rowEditing,
-          isDragging && styles.rowDragging,
-        ]}
+      <Reanimated.View
+        className={[
+          "flex-row items-start gap-3 rounded-lg border pl-3.5 pr-2 py-4 mb-2",
+          item.done ? "bg-cardDone" : "bg-card",
+        ].join(" ")}
+        style={[animatedBorder, isDragging ? shadowStyles.dragging : undefined]}
       >
-        <View style={styles.rowMain}>
+        <View className="flex-1 flex-row items-start gap-3">
           <Pressable
             onPress={() => onToggle(item.id)}
             hitSlop={8}
-            style={[styles.box, item.done && styles.boxDone]}
+            className={[
+              "w-[22px] h-[22px] border-[1.5px] items-center justify-center",
+              item.done ? "bg-line border-line" : "border-faint",
+            ].join(" ")}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: item.done }}
           >
@@ -132,7 +181,7 @@ function TaskRow({
           </Pressable>
           {isEditing ? (
             <TextInput
-              style={[styles.rowInput, styles.flex]}
+              className="flex-1 min-h-[22px] p-0 text-base leading-[22px] text-ink"
               value={editText}
               onChangeText={onChangeEditText}
               autoFocus
@@ -141,10 +190,15 @@ function TaskRow({
               returnKeyType="done"
               onSubmitEditing={onSaveEdit}
               selectionColor={colors.accent}
+              style={{
+                textAlignVertical: "top",
+                paddingTop: 0,
+                paddingBottom: 0,
+              }}
             />
           ) : (
             <Pressable
-              style={styles.flex}
+              className="flex-1"
               onPress={() => onStartEdit(item)}
               onLongPress={drag}
               delayLongPress={100}
@@ -152,18 +206,23 @@ function TaskRow({
               accessibilityLabel={`Edit ${item.title}`}
               accessibilityHint="Long press and drag to reorder"
             >
-              <Text style={[styles.rowText, item.done && styles.rowTextDone]}>
+              <Text
+                className={[
+                  "text-base leading-[22px]",
+                  item.done ? "text-faint" : "text-ink",
+                ].join(" ")}
+              >
                 {item.title}
               </Text>
             </Pressable>
           )}
         </View>
         {isEditing ? (
-          <View style={styles.rowActions}>
+          <View className="flex-row gap-1.5">
             <Pressable
               onPress={onSaveEdit}
               hitSlop={8}
-              style={styles.rowAction}
+              className="w-8 h-8 -mt-[5px] rounded-[5px] items-center justify-center"
               accessibilityRole="button"
               accessibilityLabel="Save changes"
             >
@@ -172,7 +231,7 @@ function TaskRow({
             <Pressable
               onPress={onCancelEdit}
               hitSlop={8}
-              style={styles.rowAction}
+              className="w-8 h-8 -mt-[5px] rounded-[5px] items-center justify-center"
               accessibilityRole="button"
               accessibilityLabel="Cancel editing"
             >
@@ -183,10 +242,10 @@ function TaskRow({
           <Pressable
             onPress={() => onDelete(item.id)}
             hitSlop={8}
-            style={({ pressed }) => [
-              styles.rowAction,
-              pressed && styles.rowActionDanger,
-            ]}
+            className="w-8 h-8 -mt-[5px] rounded-[5px] items-center justify-center"
+            style={({ pressed }) =>
+              pressed ? { backgroundColor: colors.dangerSoft } : undefined
+            }
             accessibilityRole="button"
             accessibilityLabel={`Delete ${item.title}`}
           >
@@ -197,19 +256,17 @@ function TaskRow({
             />
           </Pressable>
         )}
-      </View>
+      </Reanimated.View>
     </FadeRow>
   );
 }
 
-// Keeps unfinished tasks above finished ones.
 const groupDone = (todos: Todo[]) => [
   ...todos.filter((t) => !t.done),
   ...todos.filter((t) => t.done),
 ];
 
 const STORAGE_KEY = "todo-app:v1";
-
 const newId = () =>
   Date.now().toString() + Math.random().toString(36).slice(2, 6);
 
@@ -221,21 +278,16 @@ export default function App() {
   const [text, setText] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
 
-  // inline task editing
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
 
-  // inline tab-name editing
   const [renaming, setRenaming] = useState(false);
   const [listName, setListName] = useState("");
 
-  // themed confirm dialog (replaces native Alert)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
-  // ---- offline persistence (stored on the device) ----
   const [loaded, setLoaded] = useState(false);
 
-  // Load saved lists once when the app opens
   useEffect(() => {
     (async () => {
       try {
@@ -259,7 +311,6 @@ export default function App() {
     })();
   }, []);
 
-  // Save whenever lists or the open tab change (only after the first load)
   useEffect(() => {
     if (!loaded) return;
     AsyncStorage.setItem(
@@ -272,10 +323,8 @@ export default function App() {
   const remaining = active.todos.filter((t) => !t.done).length;
   const doneCount = active.todos.length - remaining;
 
-  // Unfinished tasks first, finished tasks always at the bottom
   const sorted = useMemo(() => groupDone(active.todos), [active.todos]);
 
-  // Keep the task being edited visible above the keyboard.
   const listRef = useRef<FlatList<Todo>>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const editingIndex = editingId
@@ -303,7 +352,6 @@ export default function App() {
       listRef.current?.scrollToIndex({
         index: editingIndex,
         viewPosition: 0.5,
-        // FlatList subtracts viewOffset, so a negative value scrolls further.
         viewOffset: -EDIT_SCROLL_EXTRA,
         animated: true,
       });
@@ -311,7 +359,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [editingIndex, keyboardHeight]);
 
-  // ---- task actions (always apply to the active list) ----
   const updateTodos = (fn: (todos: Todo[]) => Todo[]) =>
     setLists((prev) =>
       prev.map((l) => (l.id === active.id ? { ...l, todos: fn(l.todos) } : l)),
@@ -322,7 +369,6 @@ export default function App() {
     if (!title) return;
     updateTodos((todos) => [{ id: newId(), title, done: false }, ...todos]);
     setText("");
-    // New tasks are prepended, so scroll back to the top to reveal it.
     requestAnimationFrame(() => {
       listRef.current?.scrollToOffset({ offset: 0, animated: true });
     });
@@ -349,9 +395,6 @@ export default function App() {
     });
   };
 
-  // Save the dragged order. Re-grouping keeps finished tasks at the bottom
-  // even if one is dropped among the unfinished ones.
-  // `from`/`to` are indexes in the displayed (grouped) order.
   const reorderTodos = ({ from, to }: ReorderableListReorderEvent) => {
     updateTodos((todos) => groupDone(reorderItems(groupDone(todos), from, to)));
   };
@@ -370,14 +413,12 @@ export default function App() {
     setEditingId(null);
   };
 
-  // ---- tab (list) actions ----
   const selectList = (id: string) => {
     setEditingId(null);
     setRenaming(false);
     setActiveId(id);
   };
 
-  // New tab gets a default name: "New tab", "New tab 1", "New tab 2", ...
   const addList = () => {
     const taken = new Set(lists.map((l) => l.name.toLowerCase()));
     let name = "New tab";
@@ -427,31 +468,37 @@ export default function App() {
     });
   };
 
-  // Run and dismiss the pending confirmation.
   const runConfirm = () => {
     const action = confirm?.onConfirm;
     setConfirm(null);
     action?.();
   };
 
-  if (!loaded)
-    return <View style={{ flex: 1, backgroundColor: colors.strip }} />;
+  if (!loaded) {
+    return <View className="flex-1 bg-strip" />;
+  }
 
   return (
-    <GestureHandlerRootView style={styles.flex}>
-      <SafeAreaView style={styles.safe}>
+    <GestureHandlerRootView className="flex-1">
+      <SafeAreaView
+        className="flex-1 bg-strip"
+        style={{
+          paddingTop:
+            Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) : 0,
+        }}
+      >
         <StatusBar barStyle="light-content" backgroundColor={colors.strip} />
         <KeyboardAvoidingView
-          style={styles.flex}
+          className="flex-1"
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          {/* Browser-style tab strip */}
-          <View style={styles.strip}>
+          {/* Tab strip */}
+          <View className="flex-row items-end bg-strip pt-2.5 pl-2.5">
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={styles.stripScroll}
-              contentContainerStyle={styles.stripContent}
+              style={{ flexGrow: 0, flexShrink: 1 }}
+              contentContainerStyle={{ alignItems: "flex-end" }}
               keyboardShouldPersistTaps="handled"
             >
               {lists.map((l, i) => {
@@ -460,39 +507,51 @@ export default function App() {
                 const isLast = i === lists.length - 1;
                 const left = l.todos.filter((t) => !t.done).length;
                 return (
-                  <View key={l.id} style={styles.tabWrap}>
+                  <View key={l.id} className="flex-row items-end">
                     <Pressable
                       onPress={() => selectList(l.id)}
                       onLongPress={() => openRename(l)}
-                      style={({ pressed }) => [
-                        styles.tab,
-                        isActive && styles.tabActive,
-                        !isActive && pressed && styles.tabPressed,
-                      ]}
+                      className={[
+                        "flex-row items-center gap-2 min-w-[112px] max-w-[184px] rounded-t-md pl-3.5 pr-2",
+                        isActive ? "h-[42px] mb-0 bg-bg" : "h-[34px] mb-[3px]",
+                      ].join(" ")}
+                      style={({ pressed }) =>
+                        !isActive && pressed
+                          ? { backgroundColor: colors.card }
+                          : undefined
+                      }
                       accessibilityRole="tab"
                       accessibilityState={{ selected: isActive }}
                     >
-                      {isActive && <View style={styles.tabIndicator} />}
+                      {isActive && (
+                        <View className="absolute top-0 left-3.5 right-3.5 h-0.5 bg-accent" />
+                      )}
                       <Text
                         numberOfLines={1}
-                        style={[
-                          styles.tabText,
-                          isActive && styles.tabTextActive,
-                        ]}
+                        className={[
+                          "flex-shrink flex-grow text-[13px]",
+                          isActive
+                            ? "text-ink font-semibold"
+                            : "text-faint font-medium",
+                        ].join(" ")}
                       >
                         {l.name}
                       </Text>
                       {left > 0 && !isActive && (
-                        <Text style={styles.tabCount}>{left}</Text>
+                        <Text className="text-[11px] font-semibold text-faint">
+                          {left}
+                        </Text>
                       )}
                       {lists.length > 1 && (
                         <Pressable
                           onPress={() => closeList(l)}
                           hitSlop={8}
-                          style={({ pressed }) => [
-                            styles.closeBtn,
-                            pressed && styles.closeBtnPressed,
-                          ]}
+                          className="w-5 h-5 rounded-[5px] items-center justify-center"
+                          style={({ pressed }) =>
+                            pressed
+                              ? { backgroundColor: colors.line }
+                              : undefined
+                          }
                           accessibilityRole="button"
                           accessibilityLabel={`Close ${l.name}`}
                         >
@@ -505,7 +564,7 @@ export default function App() {
                       )}
                     </Pressable>
                     {!isActive && !nextIsActive && !isLast && (
-                      <View style={styles.divider} />
+                      <View className="w-px h-3.5 bg-line mb-[13px]" />
                     )}
                   </View>
                 );
@@ -513,10 +572,10 @@ export default function App() {
             </ScrollView>
             <Pressable
               onPress={addList}
-              style={({ pressed }) => [
-                styles.newTab,
-                pressed && styles.newTabPressed,
-              ]}
+              className="w-8 h-8 rounded-2xl ml-1 mr-2.5 mb-1 items-center justify-center"
+              style={({ pressed }) =>
+                pressed ? { backgroundColor: colors.card } : undefined
+              }
               accessibilityRole="button"
               accessibilityLabel="New tab"
             >
@@ -524,13 +583,14 @@ export default function App() {
             </Pressable>
           </View>
 
-          <View style={styles.container}>
-            {/* Active list header */}
-            <View style={styles.header}>
-              <View style={styles.flex}>
+          <View className="flex-1 px-5 pt-2 bg-bg">
+            {/* Header */}
+            <View className="flex-row items-start gap-3 mt-[18px]">
+              <View className="flex-1">
                 {renaming ? (
                   <TextInput
-                    style={styles.titleInput}
+                    className="h-9 p-0 text-[30px] font-semibold text-ink border-b-2 border-accent"
+                    style={{ letterSpacing: -0.6 }}
                     value={listName}
                     onChangeText={setListName}
                     autoFocus
@@ -541,11 +601,15 @@ export default function App() {
                     selectionColor={colors.accent}
                   />
                 ) : (
-                  <Text style={styles.title} numberOfLines={1}>
+                  <Text
+                    className="text-[30px] leading-9 font-semibold text-ink"
+                    style={{ letterSpacing: -0.6 }}
+                    numberOfLines={1}
+                  >
                     {active.name}
                   </Text>
                 )}
-                <Text style={styles.subtitle}>
+                <Text className="text-sm leading-5 text-inkSoft mt-1.5">
                   {active.todos.length === 0
                     ? "No task added yet"
                     : remaining === 0
@@ -553,17 +617,19 @@ export default function App() {
                       : `${remaining} left · ${doneCount} done`}
                 </Text>
               </View>
-              <View style={styles.headerIcons}>
+              <View className="flex-row items-center gap-2 pt-0.5">
                 {renaming ? (
                   <>
                     <Pressable
                       onPress={saveRename}
                       disabled={!listName.trim()}
                       hitSlop={10}
-                      style={[
-                        styles.iconBtn,
-                        !listName.trim() && styles.btnDisabled,
-                      ]}
+                      className={[
+                        "w-9 h-9 rounded-lg bg-card border border-line items-center justify-center",
+                        !listName.trim() && "opacity-40",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                       accessibilityRole="button"
                       accessibilityLabel="Save name"
                     >
@@ -572,7 +638,7 @@ export default function App() {
                     <Pressable
                       onPress={() => setRenaming(false)}
                       hitSlop={10}
-                      style={styles.iconBtn}
+                      className="w-9 h-9 rounded-lg bg-card border border-line items-center justify-center"
                       accessibilityRole="button"
                       accessibilityLabel="Cancel rename"
                     >
@@ -583,10 +649,10 @@ export default function App() {
                   <Pressable
                     onPress={() => openRename(active)}
                     hitSlop={10}
-                    style={({ pressed }) => [
-                      styles.iconBtn,
-                      pressed && styles.iconBtnPressed,
-                    ]}
+                    className="w-9 h-9 rounded-lg bg-card border border-line items-center justify-center"
+                    style={({ pressed }) =>
+                      pressed ? { backgroundColor: colors.line } : undefined
+                    }
                     accessibilityRole="button"
                     accessibilityLabel="Rename tab"
                   >
@@ -597,13 +663,12 @@ export default function App() {
             </View>
 
             {/* Add task */}
-            <View style={styles.inputRow}>
+            <View className="flex-row gap-2.5 mt-5 pb-4">
               <TextInput
-                style={[
-                  styles.input,
-                  styles.flex,
-                  inputFocused && styles.inputFocused,
-                ]}
+                className={[
+                  "flex-1 h-[50px] bg-inputBg rounded-lg border px-4 text-base text-ink",
+                  inputFocused ? "border-accent" : "border-line",
+                ].join(" ")}
                 value={text}
                 onChangeText={setText}
                 onFocus={() => setInputFocused(true)}
@@ -617,11 +682,15 @@ export default function App() {
               <Pressable
                 onPress={addTodo}
                 disabled={!text.trim()}
-                style={({ pressed }) => [
-                  styles.addBtn,
-                  !text.trim() && styles.addBtnDisabled,
-                  pressed && styles.pressed,
-                ]}
+                className={[
+                  "w-[50px] h-[50px] rounded-full items-center justify-center",
+                  text.trim() ? "bg-accentBtn" : "bg-card border border-line",
+                ].join(" ")}
+                style={({ pressed }) =>
+                  pressed
+                    ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
+                    : undefined
+                }
                 accessibilityRole="button"
                 accessibilityLabel="Add task"
               >
@@ -633,7 +702,9 @@ export default function App() {
               </Pressable>
             </View>
 
-            {/* Tasks */}
+            {/* Tasks — ReorderableList is a third-party component.
+                Do NOT pass className/contentContainerClassName here;
+                it crashes the NativeWind interop layer. */}
             <ReorderableList
               ref={listRef}
               data={sorted}
@@ -648,24 +719,26 @@ export default function App() {
               shouldUpdateActiveItem
               cellAnimations={{ opacity: 1, transform: [] }}
               keyboardShouldPersistTaps="handled"
-              style={styles.flex}
+              style={{ flex: 1 }}
               contentContainerStyle={[
-                styles.list,
+                { paddingBottom: 16, flexGrow: 1 },
                 Platform.OS === "android" && {
                   paddingBottom: 16 + keyboardHeight,
                 },
               ]}
               ListEmptyComponent={
-                <View style={styles.empty}>
-                  <View style={styles.emptyIcon}>
+                <View className="items-center mt-14 gap-1.5">
+                  <View className="w-12 h-12 rounded-lg bg-card border border-line items-center justify-center mb-2">
                     <Feather
                       name="check-square"
                       size={22}
                       color={colors.faint}
                     />
                   </View>
-                  <Text style={styles.emptyTitle}>Nothing here yet</Text>
-                  <Text style={styles.emptyText}>
+                  <Text className="text-[15px] font-semibold text-inkSoft">
+                    Nothing here yet
+                  </Text>
+                  <Text className="text-sm leading-5 text-faint">
                     Add your first task above.
                   </Text>
                 </View>
@@ -687,7 +760,7 @@ export default function App() {
           </View>
         </KeyboardAvoidingView>
 
-        {/* Themed confirm dialog */}
+        {/* Confirm dialog */}
         <Modal
           visible={confirm !== null}
           transparent
@@ -696,42 +769,55 @@ export default function App() {
           onRequestClose={() => setConfirm(null)}
         >
           <Pressable
-            style={styles.modalBackdrop}
+            className="flex-1 bg-backdrop items-center justify-center px-8"
             onPress={() => setConfirm(null)}
             accessibilityRole="button"
             accessibilityLabel="Dismiss dialog"
           >
-            {/* Inner pressable swallows taps so tapping the card doesn't dismiss */}
-            <Pressable style={styles.modalCard} onPress={() => {}}>
-              <View style={styles.modalIconWrap}>
+            <Pressable
+              className="w-full max-w-[340px] bg-bg rounded-md border border-line p-5"
+              onPress={() => {}}
+            >
+              <View className="w-10 h-10 rounded-lg bg-dangerSoft items-center justify-center mb-3.5">
                 <Feather name="trash-2" size={20} color={colors.danger} />
               </View>
-              <Text style={styles.modalTitle}>{confirm?.title}</Text>
-              <Text style={styles.modalMessage}>{confirm?.message}</Text>
-              <View style={styles.modalActions}>
+              <Text
+                className="text-lg font-semibold text-ink"
+                style={{ letterSpacing: -0.3 }}
+              >
+                {confirm?.title}
+              </Text>
+              <Text className="text-sm leading-5 text-inkSoft mt-1.5">
+                {confirm?.message}
+              </Text>
+              <View className="flex-row justify-end gap-2.5 mt-[22px]">
                 <Pressable
                   onPress={() => setConfirm(null)}
-                  style={({ pressed }) => [
-                    styles.modalBtn,
-                    styles.modalCancel,
-                    pressed && styles.modalBtnPressed,
-                  ]}
+                  className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-card border border-line"
+                  style={({ pressed }) =>
+                    pressed
+                      ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
+                      : undefined
+                  }
                   accessibilityRole="button"
                   accessibilityLabel="Cancel"
                 >
-                  <Text style={styles.modalCancelText}>Cancel</Text>
+                  <Text className="text-[15px] font-semibold text-inkSoft">
+                    Cancel
+                  </Text>
                 </Pressable>
                 <Pressable
                   onPress={runConfirm}
-                  style={({ pressed }) => [
-                    styles.modalBtn,
-                    styles.modalConfirm,
-                    pressed && styles.modalBtnPressed,
-                  ]}
+                  className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-danger"
+                  style={({ pressed }) =>
+                    pressed
+                      ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
+                      : undefined
+                  }
                   accessibilityRole="button"
                   accessibilityLabel={confirm?.confirmLabel ?? "Confirm"}
                 >
-                  <Text style={styles.modalConfirmText}>
+                  <Text className="text-[15px] font-semibold text-onAccent">
                     {confirm?.confirmLabel}
                   </Text>
                 </Pressable>
@@ -743,358 +829,3 @@ export default function App() {
     </GestureHandlerRootView>
   );
 }
-
-// Graphite surfaces + a single highlighter-amber accent.
-// Accent is reserved for "doing" things: checking, adding, saving.
-const colors = {
-  strip: "#0F1115", // tab bar (deepest)
-  bg: "#171A20", // page + active tab
-  card: "#1F232B", // task rows
-  cardDone: "#1A1D23", // finished rows recede
-  inputBg: "#0d0c08", // add-task input box
-  inputBgFocused: "#0d0c08", // add-task input box while focused
-  line: "#2A2F39", // hairline borders
-  ink: "#EEF0F3", // primary text
-  inkSoft: "#B4BAC5", // secondary text / icons
-  faint: "#6B7280", // placeholders, idle icons
-  accent: "#F5B83D", // highlighter amber (indicators, focus borders)
-  accentBtn: "#E0A83A", // softer amber for the add button fill
-  accentSoft: "rgba(245, 184, 61, 0.14)",
-  onAccent: "#0d0c08", // dark icon/text on amber
-  danger: "#FF6B6B",
-  dangerSoft: "rgba(255, 107, 107, 0.14)",
-  backdrop: "rgba(0, 0, 0, 0.6)", // modal scrim
-};
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  safe: {
-    flex: 1,
-    backgroundColor: colors.strip,
-    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) : 0,
-  },
-
-  // tab strip
-  strip: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    backgroundColor: colors.strip,
-    paddingTop: 10,
-    paddingLeft: 10,
-  },
-  stripScroll: { flexGrow: 0, flexShrink: 1 },
-  stripContent: { alignItems: "flex-end" },
-  tabWrap: { flexDirection: "row", alignItems: "flex-end" },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minWidth: 112,
-    maxWidth: 184,
-    height: 34,
-    marginBottom: 3,
-    paddingLeft: 14,
-    paddingRight: 8,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-  },
-  tabPressed: { backgroundColor: colors.card },
-  tabActive: {
-    height: 42,
-    marginBottom: 0,
-    backgroundColor: colors.bg,
-  },
-  tabIndicator: {
-    position: "absolute",
-    top: 0,
-    left: 14,
-    right: 14,
-    height: 2,
-    backgroundColor: colors.accent,
-  },
-  tabText: {
-    flexShrink: 1,
-    flexGrow: 1,
-    fontSize: 13,
-    fontWeight: "500",
-    color: colors.faint,
-  },
-  tabTextActive: { color: colors.ink, fontWeight: "600" },
-  tabCount: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.faint,
-    fontVariant: ["tabular-nums"],
-  },
-  divider: {
-    width: 1,
-    height: 14,
-    backgroundColor: colors.line,
-    marginBottom: 13,
-  },
-  closeBtn: {
-    width: 20,
-    height: 20,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeBtnPressed: { backgroundColor: colors.line },
-  newTab: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    marginLeft: 4,
-    marginRight: 10,
-    marginBottom: 4,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  newTabPressed: { backgroundColor: colors.card },
-
-  // page
-  container: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    backgroundColor: colors.bg,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    marginTop: 18,
-  },
-  title: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: "600",
-    letterSpacing: -0.6,
-    color: colors.ink,
-  },
-  titleInput: {
-    height: 36,
-    padding: 0,
-    fontSize: 30,
-    fontWeight: "600",
-    letterSpacing: -0.6,
-    color: colors.ink,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.accent,
-  },
-  subtitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkSoft,
-    marginTop: 6,
-    fontVariant: ["tabular-nums"],
-  },
-  headerIcons: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingTop: 2,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconBtnPressed: { backgroundColor: colors.line },
-
-  inputRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 20,
-    paddingBottom: 16,
-  },
-  input: {
-    height: 50,
-    backgroundColor: colors.inputBg,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  inputFocused: {
-    backgroundColor: colors.inputBgFocused,
-    borderColor: colors.accent,
-  },
-  addBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.accentBtn,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addBtnDisabled: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  btnDisabled: { opacity: 0.4 },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-
-  // tasks
-  list: { paddingBottom: 16, flexGrow: 1 },
-  row: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    backgroundColor: colors.card,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingLeft: 14,
-    paddingRight: 8,
-    paddingVertical: 16,
-    marginBottom: 8,
-  },
-  rowDone: {
-    backgroundColor: colors.cardDone,
-    borderColor: colors.cardDone,
-  },
-  rowEditing: { borderColor: colors.accent },
-  rowDragging: {
-    borderColor: colors.accent,
-    backgroundColor: colors.card,
-    shadowColor: "#000",
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
-  },
-  rowMain: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  rowActions: { flexDirection: "row", gap: 6 },
-  rowAction: {
-    width: 32,
-    height: 32,
-    marginTop: -5,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowActionDanger: { backgroundColor: colors.dangerSoft },
-  box: {
-    width: 22,
-    height: 22,
-    borderRadius: 0,
-    borderWidth: 1.5,
-    borderColor: colors.faint,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  boxDone: {
-    backgroundColor: colors.line,
-    borderColor: colors.line,
-  },
-  rowText: { fontSize: 16, lineHeight: 22, color: colors.ink },
-  rowInput: {
-    minHeight: 22,
-    padding: 0,
-    paddingTop: 0,
-    paddingBottom: 0,
-    textAlignVertical: "top",
-    lineHeight: 22,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  // No line-through — done tasks just recede in color.
-  rowTextDone: {
-    color: colors.faint,
-  },
-
-  empty: {
-    alignItems: "center",
-    marginTop: 56,
-    gap: 6,
-  },
-  emptyIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 8,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-  },
-  emptyTitle: { fontSize: 15, fontWeight: "600", color: colors.inkSoft },
-  emptyText: { fontSize: 14, lineHeight: 20, color: colors.faint },
-
-  // themed confirm dialog
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: colors.backdrop,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-  },
-  modalCard: {
-    width: "100%",
-    maxWidth: 340,
-    backgroundColor: colors.bg,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 20,
-  },
-  modalIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: colors.dangerSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    letterSpacing: -0.3,
-    color: colors.ink,
-  },
-  modalMessage: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkSoft,
-    marginTop: 6,
-  },
-  modalActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 10,
-    marginTop: 22,
-  },
-  modalBtn: {
-    minWidth: 92,
-    height: 42,
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalBtnPressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-  modalCancel: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  modalCancelText: { fontSize: 15, fontWeight: "600", color: colors.inkSoft },
-  modalConfirm: { backgroundColor: colors.danger },
-  modalConfirmText: { fontSize: 15, fontWeight: "600", color: colors.onAccent },
-});
