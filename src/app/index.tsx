@@ -188,6 +188,7 @@ function TaskRow({
               multiline
               submitBehavior="blurAndSubmit"
               returnKeyType="done"
+              maxLength={200}
               onSubmitEditing={onSaveEdit}
               selectionColor={colors.accent}
               style={{
@@ -512,7 +513,7 @@ export default function App() {
                       onPress={() => selectList(l.id)}
                       onLongPress={() => openRename(l)}
                       className={[
-                        "flex-row items-center gap-2 min-w-[112px] max-w-[184px] rounded-t-md pl-3.5 pr-2",
+                        "flex-row items-center gap-2 min-w-[112px] max-w-[184px] pl-3.5 pr-2",
                         isActive ? "h-[42px] mb-0 bg-bg" : "h-[34px] mb-[3px]",
                       ].join(" ")}
                       style={({ pressed }) =>
@@ -524,7 +525,7 @@ export default function App() {
                       accessibilityState={{ selected: isActive }}
                     >
                       {isActive && (
-                        <View className="absolute top-0 left-3.5 right-3.5 h-0.5 bg-accent" />
+                        <View className="absolute top-0 left-0 right-0 h-0.5 bg-accent" />
                       )}
                       <Text
                         numberOfLines={1}
@@ -589,8 +590,15 @@ export default function App() {
               <View className="flex-1">
                 {renaming ? (
                   <TextInput
-                    className="h-9 p-0 text-[30px] font-semibold text-ink border-b-2 border-accent"
-                    style={{ letterSpacing: -0.6 }}
+                    className="p-0 text-[30px] leading-9 font-semibold text-ink border-b-2 border-accent"
+                    style={{
+                      height: 40, // fixed height — same as Text below
+                      letterSpacing: -0.6,
+                      paddingTop: 0,
+                      paddingBottom: 0,
+                      textAlignVertical: "center",
+                      includeFontPadding: false,
+                    }}
                     value={listName}
                     onChangeText={setListName}
                     autoFocus
@@ -602,8 +610,13 @@ export default function App() {
                   />
                 ) : (
                   <Text
-                    className="text-[30px] leading-9 font-semibold text-ink"
-                    style={{ letterSpacing: -0.6 }}
+                    className="text-[30px] font-semibold text-ink border-b-2 border-transparent"
+                    style={{
+                      height: 40, // fixed height — same as TextInput above
+                      letterSpacing: -0.6,
+                      includeFontPadding: false,
+                      textAlignVertical: "center",
+                    }}
                     numberOfLines={1}
                   >
                     {active.name}
@@ -666,7 +679,7 @@ export default function App() {
             <View className="flex-row gap-2.5 mt-5 pb-4">
               <TextInput
                 className={[
-                  "flex-1 h-[50px] bg-inputBg rounded-lg border px-4 text-base text-ink",
+                  "flex-1 min-h-[50px] max-h-[140px] bg-inputBg rounded-lg border px-4 text-base text-ink",
                   inputFocused ? "border-accent" : "border-line",
                 ].join(" ")}
                 value={text}
@@ -676,14 +689,20 @@ export default function App() {
                 placeholder={`Add to ${active.name}`}
                 placeholderTextColor={colors.faint}
                 selectionColor={colors.accent}
-                returnKeyType="done"
-                onSubmitEditing={addTodo}
+                multiline
+                returnKeyType="default"
+                maxLength={200}
+                style={{
+                  textAlignVertical: "top",
+                  paddingTop: 14,
+                  paddingBottom: 14,
+                }}
               />
               <Pressable
                 onPress={addTodo}
                 disabled={!text.trim()}
                 className={[
-                  "w-[50px] h-[50px] rounded-full items-center justify-center",
+                  "self-start w-[50px] h-[50px] rounded-full items-center justify-center",
                   text.trim() ? "bg-accentBtn" : "bg-card border border-line",
                 ].join(" ")}
                 style={({ pressed }) =>

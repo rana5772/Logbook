@@ -30,7 +30,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#171A20",
           "image": "./assets/images/contract.png",
           "imageWidth": 76
         }
