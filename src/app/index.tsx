@@ -1,6 +1,6 @@
 import "../../global.css";
 
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +38,7 @@ type Todo = {
   id: string;
   title: string;
   done: boolean;
+  starred?: boolean;
   createdAt: number;
   notificationId?: string;
   reminderNextDate?: number;
@@ -96,7 +97,7 @@ function FadeRow({
   trigger,
   children,
 }: {
-  trigger: boolean;
+  trigger: string | boolean;
   children: React.ReactNode;
 }) {
   const opacity = useSharedValue(1);
@@ -252,6 +253,7 @@ type TaskRowProps = {
   editText: string;
   onChangeEditText: (text: string) => void;
   onToggle: (id: string) => void;
+  onToggleStar: (id: string) => void;
   onStartEdit: (todo: Todo) => void;
   onSaveEdit: () => void;
   onCancelEdit: () => void;
@@ -265,6 +267,7 @@ function TaskRow({
   editText,
   onChangeEditText,
   onToggle,
+  onToggleStar,
   onStartEdit,
   onSaveEdit,
   onCancelEdit,
@@ -291,7 +294,7 @@ function TaskRow({
   }));
 
   return (
-    <FadeRow trigger={item.done}>
+    <FadeRow trigger={`${item.done}-${!!item.starred}`}>
       <Reanimated.View
         className={[
           "flex-row items-start gap-3 rounded-lg border pl-3.5 pr-2 py-4 mb-2",
@@ -367,6 +370,24 @@ function TaskRow({
           )}
         </View>
         <View className="flex-row items-start gap-1.5">
+          {!item.done && (
+            <Pressable
+              onPress={() => onToggleStar(item.id)}
+              hitSlop={8}
+              className="w-6 h-[22px] items-center justify-center"
+              accessibilityRole="button"
+              accessibilityState={{ selected: !!item.starred }}
+              accessibilityLabel={
+                item.starred ? `Unstar ${item.title}` : `Star ${item.title}`
+              }
+            >
+              <Ionicons
+                name={item.starred ? "star" : "star-outline"}
+                size={16}
+                color={item.starred ? colors.accent : colors.faint}
+              />
+            </Pressable>
+          )}
           {!item.done ? (
             <Pressable
               onPress={() => onPressDate(item)}
@@ -529,8 +550,12 @@ function TabItem({
 
 // ---------- App ----------
 
-const groupDone = (todos: Todo[]) => [
-  ...todos.filter((t) => !t.done),
+// Display order: starred (not done) → normal (not done) → done.
+// Each group keeps the relative order of the stored array, so un-starring or
+// un-ticking a task returns it to its original position.
+const groupTodos = (todos: Todo[]) => [
+  ...todos.filter((t) => !t.done && t.starred),
+  ...todos.filter((t) => !t.done && !t.starred),
   ...todos.filter((t) => t.done),
 ];
 
@@ -589,6 +614,7 @@ export default function App() {
                   typeof t.createdAt === "number" ? t.createdAt : Date.now(),
                 notificationId: t.notificationId,
                 reminderNextDate: t.reminderNextDate,
+                starred: !!t.starred,
               })),
             }));
             setLists(migrated);
@@ -620,7 +646,7 @@ export default function App() {
   const remaining = active.todos.filter((t) => !t.done).length;
   const doneCount = active.todos.length - remaining;
 
-  const sorted = useMemo(() => groupDone(active.todos), [active.todos]);
+  const sorted = useMemo(() => groupTodos(active.todos), [active.todos]);
 
   const listRef = useRef<FlatList<Todo>>(null);
   const tabsRef = useRef<FlatList<TodoList>>(null);
@@ -715,6 +741,12 @@ export default function App() {
     }
   };
 
+  const toggleStar = (id: string) => {
+    updateTodos((todos) =>
+      todos.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)),
+    );
+  };
+
   const deleteTodo = (id: string) => {
     const todo = active.todos.find((t) => t.id === id);
     if (!todo) return;
@@ -732,7 +764,20 @@ export default function App() {
   };
 
   const reorderTodos = ({ from, to }: ReorderableListReorderEvent) => {
-    updateTodos((todos) => groupDone(reorderItems(groupDone(todos), from, to)));
+    updateTodos((todos) => {
+      const view = groupTodos(todos);
+      const moved = view[from];
+      const target = view[to];
+      if (!moved || !target || moved.id === target.id) return todos;
+
+      // Move only the dragged item inside the stored array, so every other
+      // task keeps its original place (and starred/done items can still
+      // return to it later).
+      const without = todos.filter((t) => t.id !== moved.id);
+      const targetIdx = without.findIndex((t) => t.id === target.id);
+      without.splice(to > from ? targetIdx + 1 : targetIdx, 0, moved);
+      return without;
+    });
   };
 
   const reorderLists = ({ from, to }: ReorderableListReorderEvent) => {
@@ -1175,6 +1220,7 @@ export default function App() {
                   editText={editText}
                   onChangeEditText={setEditText}
                   onToggle={toggleTodo}
+                  onToggleStar={toggleStar}
                   onStartEdit={startEdit}
                   onSaveEdit={saveEdit}
                   onCancelEdit={() => setEditingId(null)}
