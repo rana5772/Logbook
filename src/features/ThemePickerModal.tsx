@@ -1,7 +1,7 @@
 // src/features/todo/ThemePickerModal.tsx
 import { Feather } from "@expo/vector-icons";
 import { Modal, Pressable, Text, View } from "react-native";
-import { THEMES, ThemeName, useTheme } from "../../theme/ThemeProvider";
+import { THEMES, ThemeName, useTheme } from "../theme/ThemeProvider";
 
 type Props = {
   visible: boolean;

@@ -37,7 +37,7 @@ import ReorderableList, {
   useIsActive,
   useReorderableDrag,
 } from "react-native-reorderable-list";
-import ThemePickerModal from "../features/todo/ThemePickerModal";
+import ThemePickerModal from "../features/ThemePickerModal";
 import { useTheme } from "../theme/ThemeProvider";
 
 type Todo = {
