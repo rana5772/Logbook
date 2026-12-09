@@ -826,13 +826,13 @@ export default function App() {
       await cancelReminder(todo);
     }
 
-    const seconds = days * SECONDS_PER_DAY;
+    const seconds = days; // TESTING: treat days as seconds
 
     const id = await Notifications.scheduleNotificationAsync({
       content: {
-        title: "Task reminder",
+        title: active.name,
         body: todo.title,
-        data: { todoId: todo.id },
+        data: { todoId: todo.id, listId: active.id },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -881,6 +881,42 @@ export default function App() {
     const todo = active.todos.find((t) => t.id === reminder.todoId);
     return todo?.reminderNextDate;
   }, [reminder, active.todos]);
+
+  // ---------- Notification tap → switch tab ----------
+
+  const goToList = (listId: string) => {
+    setLists((prev) => {
+      if (prev.some((l) => l.id === listId)) {
+        setActiveId(listId);
+        setEditingId(null);
+        setRenaming(false);
+      }
+      return prev;
+    });
+  };
+
+  useEffect(() => {
+    if (!loaded) return;
+    const sub = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        const data = response.notification.request.content.data as
+          | { listId?: string; todoId?: string }
+          | undefined;
+        if (data?.listId) goToList(data.listId);
+      },
+    );
+    return () => sub.remove();
+  }, [loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    Notifications.getLastNotificationResponseAsync().then((response) => {
+      const data = response?.notification.request.content.data as
+        | { listId?: string; todoId?: string }
+        | undefined;
+      if (data?.listId) goToList(data.listId);
+    });
+  }, [loaded]);
 
   if (!loaded) {
     return <View className="flex-1 bg-strip" />;
