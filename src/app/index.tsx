@@ -1112,7 +1112,7 @@ export default function App() {
                 disabled={!text.trim()}
                 className={[
                   "self-start w-[50px] h-[50px] rounded-full items-center justify-center",
-                  text.trim() ? "bg-accentBtn" : "bg-card border border-line",
+                  text.trim() ? "bg-accent" : "bg-card border border-line",
                 ].join(" ")}
                 style={({ pressed }) =>
                   pressed
