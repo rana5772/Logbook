@@ -739,17 +739,29 @@ export default function App() {
 
   useEffect(() => {
     if (editingIndex < 0 || keyboardHeight === 0) return;
-    if (editingIndex === 0) return;
 
-    const timer = setTimeout(() => {
+    const goTop = (animated: boolean) =>
+      listRef.current?.scrollToOffset({ offset: 0, animated });
+
+    const goCenter = () =>
       listRef.current?.scrollToIndex({
         index: editingIndex,
         viewPosition: 0.5,
         viewOffset: -EDIT_SCROLL_EXTRA,
         animated: true,
       });
-    }, 80);
-    return () => clearTimeout(timer);
+
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    if (editingIndex <= 1) {
+      // First pass, then again after the keyboard/OS auto-scroll has settled
+      timers.push(setTimeout(() => goTop(true), 80));
+      timers.push(setTimeout(() => goTop(true), 350));
+    } else {
+      timers.push(setTimeout(goCenter, 80));
+    }
+
+    return () => timers.forEach(clearTimeout);
   }, [editingIndex, keyboardHeight]);
 
   const updateTodos = (fn: (todos: Todo[]) => Todo[]) =>
