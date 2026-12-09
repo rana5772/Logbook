@@ -157,17 +157,19 @@ function ReminderModal({
           className="w-full max-w-[380px] bg-bg rounded-md border border-line p-5"
           onPress={() => {}}
         >
-          <View className="w-10 h-10 rounded-lg bg-accentSoft items-center justify-center mb-3.5">
-            <Feather name="bell" size={20} color={colors.accent} />
+          <View className="flex-row items-center gap-3">
+            <View className="w-10 h-10 rounded-lg bg-accentSoft items-center justify-center">
+              <Feather name="bell" size={20} color={colors.accent} />
+            </View>
+            <Text
+              className="flex-1 text-lg font-semibold text-ink"
+              style={{ letterSpacing: -0.3 }}
+            >
+              Set reminder
+            </Text>
           </View>
           <Text
-            className="text-lg font-semibold text-ink"
-            style={{ letterSpacing: -0.3 }}
-          >
-            Set reminder
-          </Text>
-          <Text
-            className="text-sm leading-5 text-inkSoft mt-1.5"
+            className="text-sm leading-5 text-inkSoft mt-3"
             numberOfLines={2}
           >
             Remind me about "{todoTitle}" every …
@@ -197,7 +199,7 @@ function ReminderModal({
             {hasReminder && (
               <Pressable
                 onPress={onClear}
-                className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-card border border-line"
+                className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-card border border-line"
                 style={({ pressed }) =>
                   pressed ? { opacity: 0.85 } : undefined
                 }
@@ -211,7 +213,7 @@ function ReminderModal({
             )}
             <Pressable
               onPress={onCancel}
-              className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-card border border-line"
+              className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-card border border-line"
               style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
               accessibilityRole="button"
               accessibilityLabel="Cancel"
@@ -222,7 +224,7 @@ function ReminderModal({
             </Pressable>
             <Pressable
               onPress={onSave}
-              className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-accentBtn"
+              className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-card border border-line"
               style={({ pressed }) =>
                 pressed
                   ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
@@ -231,7 +233,7 @@ function ReminderModal({
               accessibilityRole="button"
               accessibilityLabel="Save reminder"
             >
-              <Text className="text-[15px] font-semibold text-onAccent">
+              <Text className="text-[15px] font-semibold text-accent">
                 Save
               </Text>
             </Pressable>
@@ -1202,16 +1204,19 @@ export default function App() {
               className="w-full max-w-[380px] bg-bg rounded-md border border-line p-5"
               onPress={() => {}}
             >
-              <View className="w-10 h-10 rounded-lg bg-dangerSoft items-center justify-center mb-3.5">
-                <Feather name="trash-2" size={20} color={colors.danger} />
+              <View className="flex-row items-center gap-3">
+                <View className="w-10 h-10 rounded-lg bg-dangerSoft items-center justify-center">
+                  <Feather name="trash-2" size={20} color={colors.danger} />
+                </View>
+                <Text
+                  className="flex-1 text-lg font-semibold text-ink"
+                  style={{ letterSpacing: -0.3 }}
+                  numberOfLines={2}
+                >
+                  {confirm?.title}
+                </Text>
               </View>
-              <Text
-                className="text-lg font-semibold text-ink"
-                style={{ letterSpacing: -0.3 }}
-              >
-                {confirm?.title}
-              </Text>
-              <Text className="text-sm leading-5 text-inkSoft mt-1.5">
+              <Text className="text-sm leading-5 text-inkSoft mt-3">
                 {confirm?.message}
               </Text>
               <View className="flex-row justify-end gap-2.5 mt-[22px]">
@@ -1232,7 +1237,7 @@ export default function App() {
                 </Pressable>
                 <Pressable
                   onPress={runConfirm}
-                  className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-danger"
+                  className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-card border border-line"
                   style={({ pressed }) =>
                     pressed
                       ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
@@ -1241,7 +1246,7 @@ export default function App() {
                   accessibilityRole="button"
                   accessibilityLabel={confirm?.confirmLabel ?? "Confirm"}
                 >
-                  <Text className="text-[15px] font-semibold text-onAccent">
+                  <Text className="text-[15px] font-semibold text-danger">
                     {confirm?.confirmLabel}
                   </Text>
                 </Pressable>
