@@ -148,6 +148,7 @@ function ReminderModal({
   onCancel,
   hasReminder,
   nextDate,
+  createdAt,
 }: {
   visible: boolean;
   todoTitle: string;
@@ -158,6 +159,7 @@ function ReminderModal({
   onCancel: () => void;
   hasReminder: boolean;
   nextDate?: number;
+  createdAt?: number;
 }) {
   const { raw: colors } = useTheme();
   return (
@@ -195,6 +197,14 @@ function ReminderModal({
           >
             Remind me about "{todoTitle}" every …
           </Text>
+          {typeof createdAt === "number" ? (
+            <View className="flex-row items-center gap-1.5 mt-2">
+              <Feather name="calendar" size={12} color={colors.faint} />
+              <Text className="text-[12px] text-faint">
+                Created on {formatFullDate(createdAt)}
+              </Text>
+            </View>
+          ) : null}
           {nextDate ? (
             <View className="flex-row items-center gap-1.5 mt-2">
               <Feather name="clock" size={12} color={colors.accent} />
@@ -468,30 +478,22 @@ function TaskRow({
               onPress={() => onPressDate(item)}
               hitSlop={6}
               className={[
-                "flex-row items-center gap-1 px-1.5 py-0.5 rounded border",
-                item.notificationId ? "border-accent" : "border-line",
+                "flex-row items-center justify-center h-[20px] min-w-[46px] px-1.5 rounded border",
+                item.notificationId ? "border-accentBtn" : "border-line",
               ].join(" ")}
               accessibilityRole="button"
               accessibilityLabel={`Set reminder for ${item.title}`}
             >
-              <Text
-                className={[
-                  "text-[11px]",
-                  item.notificationId ? "text-accent" : "text-faint",
-                ].join(" ")}
-              >
-                {formatDate(item.createdAt)}
-              </Text>
-              {item.notificationId && (
-                <Feather name="bell" size={10} color={colors.accent} />
+              {item.notificationId ? (
+                <Feather name="bell" size={11} color={colors.accentBtn} />
+              ) : (
+                <Text className="text-[11px] leading-[14px] text-faint">
+                  {formatDate(item.createdAt)}
+                </Text>
               )}
             </Pressable>
           ) : (
-            <Text
-              className={[
-                "text-[11px] px-1.5 py-0.5 rounded border text-faint/70 border-line/50",
-              ].join(" ")}
-            >
+            <Text className="text-[11px] px-1.5 py-0.5 rounded border text-line border-line">
               {formatDate(item.createdAt)}
             </Text>
           )}
@@ -520,7 +522,7 @@ function TaskRow({
             <Pressable
               onPress={() => onDelete(item.id)}
               hitSlop={8}
-              className="w-8 h-[22px] rounded-[5px] items-center justify-center"
+              className="w-5 h-[22px] rounded-[5px] items-center justify-center"
               style={({ pressed }) =>
                 pressed ? { backgroundColor: colors.dangerSoft } : undefined
               }
@@ -1062,6 +1064,12 @@ export default function App() {
     return todo?.reminderNextDate;
   }, [reminder, active.todos]);
 
+  const currentReminderCreatedAt = useMemo(() => {
+    if (!reminder) return undefined;
+    const todo = active.todos.find((t) => t.id === reminder.todoId);
+    return todo?.createdAt;
+  }, [reminder, active.todos]);
+
   // ---------- Notification tap → switch tab ----------
 
   const goToList = (listId: string) => {
@@ -1441,6 +1449,7 @@ export default function App() {
           }}
           hasReminder={currentReminderHasReminder}
           nextDate={currentReminderNextDate}
+          createdAt={currentReminderCreatedAt}
         />
 
         {/* Theme picker */}
