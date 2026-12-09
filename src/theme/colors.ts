@@ -1,3 +1,4 @@
+// src/theme/colors.ts
 const ACCENT_COLOR = "#F5B83D";
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -54,7 +55,14 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
-export function createColors(accent: string = ACCENT_COLOR) {
+export type ThemeVars = Record<`--color-${string}`, string>;
+
+/**
+ * Builds the full CSS-variable map for a given accent.
+ * Keys are the raw CSS var names consumed by `vars()` from nativewind
+ * and mapped in `tailwind.config.js`.
+ */
+export function createThemeVars(accent: string = ACCENT_COLOR): ThemeVars {
   // Dependent colors — automatically computed as shades/tints of `accent`
   const accentBtn = mixHex(accent, "#000000", 0.22); // darker shade for buttons
   const accentSoft = toRgba(accent, 0.14); // translucent tint
@@ -62,24 +70,21 @@ export function createColors(accent: string = ACCENT_COLOR) {
   const coolDarkInput = mixHex(accent, "#07090D", 0.94); // subtle hue-tinted input background
 
   return {
-    strip: "#0F1115",
-    bg: "#171A20",
-    card: "#1F232B",
-    cardDone: "#1A1D23",
-    inputBg: coolDarkInput,
-    inputBgFocused: coolDarkInput,
-    line: "#2A2F39",
-    ink: "#EEF0F3",
-    inkSoft: "#B4BAC5",
-    faint: "#6B7280",
-    accent,
-    accentBtn,
-    accentSoft,
-    onAccent,
-    danger: "#FF6B6B",
-    dangerSoft: "rgba(255, 107, 107, 0.14)",
-    backdrop: "rgba(0, 0, 0, 0.6)",
-  } as const;
+    "--color-strip": "#0F1115",
+    "--color-bg": "#171A20",
+    "--color-card": "#1F232B",
+    "--color-card-done": "#1A1D23",
+    "--color-input-bg": coolDarkInput,
+    "--color-line": "#2A2F39",
+    "--color-ink": "#EEF0F3",
+    "--color-ink-soft": "#B4BAC5",
+    "--color-faint": "#6B7280",
+    "--color-accent": accent,
+    "--color-accent-btn": accentBtn,
+    "--color-accent-soft": accentSoft,
+    "--color-on-accent": onAccent,
+    "--color-danger": "#FF6B6B",
+    "--color-danger-soft": "rgba(255, 107, 107, 0.14)",
+    "--color-backdrop": "rgba(0, 0, 0, 0.6)",
+  };
 }
-
-export const colors = createColors(ACCENT_COLOR);

@@ -1,3 +1,23 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ---- Base palette (fallback before ThemeProvider mounts) ---- */
+:root {
+  --color-strip: #0f1115;
+  --color-bg: #171a20;
+  --color-card: #1f232b;
+  --color-card-done: #1a1d23;
+  --color-input-bg: #12141a;
+  --color-line: #2a2f39;
+  --color-ink: #eef0f3;
+  --color-ink-soft: #b4bac5;
+  --color-faint: #6b7280;
+  --color-accent: #f5b83d;
+  --color-accent-btn: #bf902f;
+  --color-accent-soft: rgba(245, 184, 61, 0.14);
+  --color-on-accent: #0a0d12;
+  --color-danger: #ff6b6b;
+  --color-danger-soft: rgba(255, 107, 107, 0.14);
+  --color-backdrop: rgba(0, 0, 0, 0.6);
+}

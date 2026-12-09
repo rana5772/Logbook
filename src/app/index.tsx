@@ -31,15 +31,16 @@ import ReorderableList, {
   useIsActive,
   useReorderableDrag,
 } from "react-native-reorderable-list";
-import { colors } from "../theme/colors";
+import ThemePickerModal from "../features/todo/ThemePickerModal";
+import { useTheme } from "../theme/ThemeProvider";
 
 type Todo = {
   id: string;
   title: string;
   done: boolean;
   createdAt: number;
-  notificationId?: string; // scheduled reminder notification id
-  reminderNextDate?: number; // next trigger time (epoch ms)
+  notificationId?: string;
+  reminderNextDate?: number;
 };
 
 type TodoList = {
@@ -137,6 +138,7 @@ function ReminderModal({
   hasReminder: boolean;
   nextDate?: number;
 }) {
+  const { raw: colors } = useTheme();
   return (
     <Modal
       visible={visible}
@@ -267,6 +269,7 @@ function TaskRow({
   onDelete,
   onPressDate,
 }: TaskRowProps) {
+  const { raw: colors } = useTheme();
   const drag = useReorderableDrag();
   const isDragging = useIsActive();
 
@@ -456,6 +459,7 @@ function TabItem({
   onSelect,
   onClose,
 }: TabItemProps) {
+  const { raw: colors } = useTheme();
   const drag = useReorderableDrag();
   const left = l.todos.filter((t) => !t.done).length;
 
@@ -529,6 +533,8 @@ const newId = () =>
   Date.now().toString() + Math.random().toString(36).slice(2, 6);
 
 export default function App() {
+  const { raw: colors } = useTheme();
+
   const [lists, setLists] = useState<TodoList[]>([
     { id: "default", name: "My tasks", todos: [] },
   ]);
@@ -546,6 +552,8 @@ export default function App() {
 
   const [reminder, setReminder] = useState<ReminderState>(null);
   const [reminderDays, setReminderDays] = useState("");
+
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
 
   const [loaded, setLoaded] = useState(false);
 
@@ -573,8 +581,8 @@ export default function App() {
                 ...t,
                 createdAt:
                   typeof t.createdAt === "number" ? t.createdAt : Date.now(),
-                notificationId: t.notificationId, // preserve if present
-                reminderNextDate: t.reminderNextDate, // preserve if present
+                notificationId: t.notificationId,
+                reminderNextDate: t.reminderNextDate,
               })),
             }));
             setLists(migrated);
@@ -632,7 +640,6 @@ export default function App() {
 
   useEffect(() => {
     if (editingIndex < 0 || keyboardHeight === 0) return;
-    // Don't yank rows that are already comfortably at the top of the list
     if (editingIndex === 0) return;
 
     const timer = setTimeout(() => {
@@ -682,7 +689,6 @@ export default function App() {
 
     const nextDone = !todo.done;
     if (nextDone) {
-      // marking done → cancel any reminder
       await cancelReminder(todo);
       updateTodos((todos) =>
         todos.map((t) =>
@@ -760,7 +766,6 @@ export default function App() {
     selectList(list.id);
     setText("");
 
-    // Scroll the tab strip to reveal the newly added tab (appended at the end)
     requestAnimationFrame(() => {
       tabsRef.current?.scrollToEnd({ animated: true });
     });
@@ -821,7 +826,6 @@ export default function App() {
     const todo = active.todos.find((t) => t.id === reminder.todoId);
     if (!todo) return;
 
-    // Cancel existing reminder if any
     if (todo.notificationId) {
       await cancelReminder(todo);
     }
@@ -961,6 +965,17 @@ export default function App() {
                 />
               )}
             />
+            <Pressable
+              onPress={() => setThemePickerOpen(true)}
+              className="w-8 h-8 rounded-2xl ml-1 mb-1 items-center justify-center"
+              style={({ pressed }) =>
+                pressed ? { backgroundColor: colors.card } : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Change accent color"
+            >
+              <Feather name="droplet" size={18} color={colors.inkSoft} />
+            </Pressable>
             <Pressable
               onPress={addList}
               className="w-8 h-8 rounded-2xl ml-1 mr-2.5 mb-1 items-center justify-center"
@@ -1245,6 +1260,12 @@ export default function App() {
           }}
           hasReminder={currentReminderHasReminder}
           nextDate={currentReminderNextDate}
+        />
+
+        {/* Theme picker */}
+        <ThemePickerModal
+          visible={themePickerOpen}
+          onClose={() => setThemePickerOpen(false)}
         />
       </SafeAreaView>
     </GestureHandlerRootView>
