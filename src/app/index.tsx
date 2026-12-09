@@ -335,10 +335,8 @@ function TaskRow({
               onChangeText={onChangeEditText}
               autoFocus
               multiline
-              submitBehavior="blurAndSubmit"
-              returnKeyType="done"
+              submitBehavior="newline"
               maxLength={200}
-              onSubmitEditing={onSaveEdit}
               selectionColor={colors.accent}
               style={{
                 textAlignVertical: "top",
@@ -362,7 +360,22 @@ function TaskRow({
                   item.done ? "text-faint" : "text-ink",
                 ].join(" ")}
               >
-                {item.title}
+                {item.title.includes("\n") ? (
+                  <>
+                    <Text
+                      style={{
+                        fontWeight: "600",
+                        fontSize: 16,
+                        lineHeight: 25,
+                      }}
+                    >
+                      {item.title.split("\n")[0]}
+                    </Text>
+                    {"\n" + item.title.split("\n").slice(1).join("\n")}
+                  </>
+                ) : (
+                  item.title
+                )}
               </Text>
             </Pressable>
           )}
@@ -831,7 +844,7 @@ export default function App() {
     const id = await Notifications.scheduleNotificationAsync({
       content: {
         title: active.name,
-        body: todo.title,
+        body: todo.title.split("\n")[0],
         data: { todoId: todo.id, listId: active.id },
       },
       trigger: {
