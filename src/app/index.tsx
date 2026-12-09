@@ -628,6 +628,7 @@ export default function App() {
   const sorted = useMemo(() => groupDone(active.todos), [active.todos]);
 
   const listRef = useRef<FlatList<Todo>>(null);
+  const tabsRef = useRef<FlatList<TodoList>>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const editingIndex = editingId
     ? sorted.findIndex((t) => t.id === editingId)
@@ -777,6 +778,11 @@ export default function App() {
     setLists((prev) => [...prev, list]);
     selectList(list.id);
     setText("");
+
+    // Scroll the tab strip to reveal the newly added tab (appended at the end)
+    requestAnimationFrame(() => {
+      tabsRef.current?.scrollToEnd({ animated: true });
+    });
   };
 
   const openRename = (list: TodoList) => {
@@ -951,6 +957,7 @@ export default function App() {
         >
           <View className="flex-row items-end bg-strip pt-2.5 pl-2.5">
             <ReorderableList
+              ref={tabsRef}
               horizontal
               data={lists}
               keyExtractor={(l) => l.id}
