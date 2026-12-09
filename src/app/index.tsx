@@ -20,9 +20,13 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, {
+  Easing,
   interpolateColor,
+  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import ReorderableList, {
@@ -63,6 +67,11 @@ type ReminderState = {
 } | null;
 
 const FADE_MS = 400;
+
+// Smooth slide when a row changes position (star, tick, un-star, un-tick, reorder)
+const ROW_LAYOUT_TRANSITION = LinearTransition.duration(320).easing(
+  Easing.out(Easing.cubic),
+);
 const EDIT_SCROLL_EXTRA = 60;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
@@ -108,8 +117,11 @@ function FadeRow({
       first.current = false;
       return;
     }
-    opacity.value = 0.15;
-    opacity.value = withTiming(1, { duration: FADE_MS });
+    opacity.value = 0.4;
+    opacity.value = withTiming(1, {
+      duration: FADE_MS,
+      easing: Easing.out(Easing.quad),
+    });
   }, [trigger, opacity]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -245,6 +257,68 @@ function ReminderModal({
   );
 }
 
+// ---------- Star Button ----------
+
+function StarButton({
+  starred,
+  label,
+  onPress,
+  activeColor,
+  idleColor,
+}: {
+  starred: boolean;
+  label: string;
+  onPress: () => void;
+  activeColor: string;
+  idleColor: string;
+}) {
+  const scale = useSharedValue(1);
+  const first = useRef(true);
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (starred) {
+      // pop + settle
+      scale.value = withSequence(
+        withTiming(1.45, { duration: 120 }),
+        withSpring(1, { damping: 7, stiffness: 220 }),
+      );
+    } else {
+      // quick shrink + return
+      scale.value = withSequence(
+        withTiming(0.75, { duration: 90 }),
+        withTiming(1, { duration: 140 }),
+      );
+    }
+  }, [starred, scale]);
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      className="w-6 h-[22px] items-center justify-center"
+      accessibilityRole="button"
+      accessibilityState={{ selected: starred }}
+      accessibilityLabel={label}
+    >
+      <Reanimated.View style={style}>
+        <Ionicons
+          name={starred ? "star" : "star-outline"}
+          size={16}
+          color={starred ? activeColor : idleColor}
+        />
+      </Reanimated.View>
+    </Pressable>
+  );
+}
+
 // ---------- Task Row ----------
 
 type TaskRowProps = {
@@ -294,7 +368,7 @@ function TaskRow({
   }));
 
   return (
-    <FadeRow trigger={`${item.done}-${!!item.starred}`}>
+    <FadeRow trigger={`${item.done}|${!!item.starred}|${item.title}`}>
       <Reanimated.View
         className={[
           "flex-row items-start gap-3 rounded-lg border pl-3.5 pr-2 py-4 mb-2",
@@ -371,22 +445,15 @@ function TaskRow({
         </View>
         <View className="flex-row items-start gap-1.5">
           {!item.done && (
-            <Pressable
-              onPress={() => onToggleStar(item.id)}
-              hitSlop={8}
-              className="w-6 h-[22px] items-center justify-center"
-              accessibilityRole="button"
-              accessibilityState={{ selected: !!item.starred }}
-              accessibilityLabel={
+            <StarButton
+              starred={!!item.starred}
+              label={
                 item.starred ? `Unstar ${item.title}` : `Star ${item.title}`
               }
-            >
-              <Ionicons
-                name={item.starred ? "star" : "star-outline"}
-                size={16}
-                color={item.starred ? colors.accent : colors.faint}
-              />
-            </Pressable>
+              onPress={() => onToggleStar(item.id)}
+              activeColor={colors.accent}
+              idleColor={colors.faint}
+            />
           )}
           {!item.done ? (
             <Pressable
@@ -1186,6 +1253,7 @@ export default function App() {
               }}
               keyExtractor={(item) => item.id}
               onReorder={reorderTodos}
+              itemLayoutAnimation={ROW_LAYOUT_TRANSITION}
               shouldUpdateActiveItem
               cellAnimations={{ opacity: 1, transform: [] }}
               keyboardShouldPersistTaps="handled"
