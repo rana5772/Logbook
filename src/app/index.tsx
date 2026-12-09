@@ -2,6 +2,7 @@ import "../../global.css";
 
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
@@ -35,7 +36,9 @@ type Todo = {
   id: string;
   title: string;
   done: boolean;
-  createdAt: number; // epoch ms
+  createdAt: number;
+  notificationId?: string; // scheduled reminder notification id
+  reminderNextDate?: number; // next trigger time (epoch ms)
 };
 
 type TodoList = {
@@ -51,11 +54,15 @@ type ConfirmState = {
   onConfirm: () => void;
 };
 
+type ReminderState = {
+  todoId: string;
+  todoTitle: string;
+} | null;
+
 const FADE_MS = 400;
 const EDIT_SCROLL_EXTRA = 60;
+const SECONDS_PER_DAY = 24 * 60 * 60;
 
-// Colors used for Feather icons, StatusBar, selection/placeholder props,
-// and Reanimated interpolations (which can't read Tailwind classes).
 const colors = {
   strip: "#0F1115",
   bg: "#171A20",
@@ -76,8 +83,6 @@ const colors = {
   backdrop: "rgba(0, 0, 0, 0.6)",
 };
 
-// Small style objects for things Tailwind can't express cleanly
-// (native shadow offsets, Reanimated-driven views, etc.)
 const shadowStyles = StyleSheet.create({
   dragging: {
     shadowColor: "#000",
@@ -93,6 +98,15 @@ function formatDate(ts: number) {
   return d.toLocaleDateString(undefined, {
     day: "numeric",
     month: "short",
+  });
+}
+
+function formatFullDate(ts: number) {
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
@@ -119,6 +133,134 @@ function FadeRow({
   return <Reanimated.View style={style}>{children}</Reanimated.View>;
 }
 
+// ---------- Reminder Modal ----------
+
+function ReminderModal({
+  visible,
+  todoTitle,
+  daysText,
+  onChangeDays,
+  onSave,
+  onClear,
+  onCancel,
+  hasReminder,
+  nextDate,
+}: {
+  visible: boolean;
+  todoTitle: string;
+  daysText: string;
+  onChangeDays: (t: string) => void;
+  onSave: () => void;
+  onClear: () => void;
+  onCancel: () => void;
+  hasReminder: boolean;
+  nextDate?: number;
+}) {
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onCancel}
+    >
+      <Pressable
+        className="flex-1 bg-backdrop items-center justify-center px-8"
+        onPress={onCancel}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss reminder dialog"
+      >
+        <Pressable
+          className="w-full max-w-[380px] bg-bg rounded-md border border-line p-5"
+          onPress={() => {}}
+        >
+          <View className="w-10 h-10 rounded-lg bg-accentSoft items-center justify-center mb-3.5">
+            <Feather name="bell" size={20} color={colors.accent} />
+          </View>
+          <Text
+            className="text-lg font-semibold text-ink"
+            style={{ letterSpacing: -0.3 }}
+          >
+            Set reminder
+          </Text>
+          <Text
+            className="text-sm leading-5 text-inkSoft mt-1.5"
+            numberOfLines={2}
+          >
+            Remind me about "{todoTitle}" every …
+          </Text>
+          {nextDate ? (
+            <View className="flex-row items-center gap-1.5 mt-2">
+              <Feather name="clock" size={12} color={colors.accent} />
+              <Text className="text-[12px] text-accent">
+                Next reminder: {formatFullDate(nextDate)}
+              </Text>
+            </View>
+          ) : null}
+          <View className="flex-row items-center gap-2 mt-4">
+            <TextInput
+              className="w-[70px] h-[44px] bg-inputBg rounded-lg border border-line px-3 text-base text-ink text-center"
+              value={daysText}
+              onChangeText={onChangeDays}
+              keyboardType="number-pad"
+              placeholder=""
+              placeholderTextColor={colors.faint}
+              selectionColor={colors.accent}
+              maxLength={3}
+            />
+            <Text className="text-sm text-inkSoft">days</Text>
+          </View>
+          <View className="flex-row justify-end gap-2.5 mt-[22px]">
+            {hasReminder && (
+              <Pressable
+                onPress={onClear}
+                className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-card border border-line"
+                style={({ pressed }) =>
+                  pressed ? { opacity: 0.85 } : undefined
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Remove reminder"
+              >
+                <Text className="text-[15px] font-semibold text-danger">
+                  Remove
+                </Text>
+              </Pressable>
+            )}
+            <Pressable
+              onPress={onCancel}
+              className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-card border border-line"
+              style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
+              <Text className="text-[15px] font-semibold text-inkSoft">
+                Cancel
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={onSave}
+              className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-accentBtn"
+              style={({ pressed }) =>
+                pressed
+                  ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
+                  : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Save reminder"
+            >
+              <Text className="text-[15px] font-semibold text-onAccent">
+                Save
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ---------- Task Row ----------
+
 type TaskRowProps = {
   item: Todo;
   isEditing: boolean;
@@ -129,6 +271,7 @@ type TaskRowProps = {
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onDelete: (id: string) => void;
+  onPressDate: (todo: Todo) => void;
 };
 
 function TaskRow({
@@ -141,13 +284,11 @@ function TaskRow({
   onSaveEdit,
   onCancelEdit,
   onDelete,
+  onPressDate,
 }: TaskRowProps) {
   const drag = useReorderableDrag();
   const isDragging = useIsActive();
 
-  // Drive border color on the UI thread so drag/edit outlines update
-  // instantly without waiting for a JS re-render.
-  // 0 = default (line / cardDone), 1 = accent (editing or dragging)
   const borderProgress = useSharedValue(0);
   const target = isDragging || isEditing ? 1 : 0;
 
@@ -227,16 +368,34 @@ function TaskRow({
           )}
         </View>
         <View className="flex-row items-start gap-1.5">
-          <Text
-            className={[
-              "text-[11px] px-1.5 py-0.5 rounded border",
-              item.done
-                ? "text-faint/70 border-line/50"
-                : "text-faint border-line",
-            ].join(" ")}
-          >
-            {formatDate(item.createdAt)}
-          </Text>
+          {!item.done ? (
+            <Pressable
+              onPress={() => onPressDate(item)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Set reminder for ${item.title}`}
+            >
+              <Text
+                className={[
+                  "text-[11px] px-1.5 py-0.5 rounded border",
+                  item.notificationId
+                    ? "text-accent border-accent/60"
+                    : "text-faint border-line",
+                ].join(" ")}
+              >
+                {formatDate(item.createdAt)}
+                {item.notificationId ? " 🔔" : ""}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text
+              className={[
+                "text-[11px] px-1.5 py-0.5 rounded border text-faint/70 border-line/50",
+              ].join(" ")}
+            >
+              {formatDate(item.createdAt)}
+            </Text>
+          )}
           {isEditing ? (
             <>
               <Pressable
@@ -281,6 +440,8 @@ function TaskRow({
     </FadeRow>
   );
 }
+
+// ---------- Tab Item ----------
 
 type TabItemProps = {
   list: TodoList;
@@ -362,6 +523,8 @@ function TabItem({
   );
 }
 
+// ---------- App ----------
+
 const groupDone = (todos: Todo[]) => [
   ...todos.filter((t) => !t.done),
   ...todos.filter((t) => t.done),
@@ -387,8 +550,22 @@ export default function App() {
 
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
+  const [reminder, setReminder] = useState<ReminderState>(null);
+  const [reminderDays, setReminderDays] = useState("");
+
   const [loaded, setLoaded] = useState(false);
 
+  // Request notification permissions once on mount
+  useEffect(() => {
+    (async () => {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status !== "granted") {
+        console.warn("Notification permission not granted");
+      }
+    })();
+  }, []);
+
+  // Load persisted data
   useEffect(() => {
     (async () => {
       try {
@@ -402,6 +579,8 @@ export default function App() {
                 ...t,
                 createdAt:
                   typeof t.createdAt === "number" ? t.createdAt : Date.now(),
+                notificationId: t.notificationId, // preserve if present
+                reminderNextDate: t.reminderNextDate, // preserve if present
               })),
             }));
             setLists(migrated);
@@ -420,6 +599,7 @@ export default function App() {
     })();
   }, []);
 
+  // Persist
   useEffect(() => {
     if (!loaded) return;
     AsyncStorage.setItem(
@@ -457,6 +637,9 @@ export default function App() {
 
   useEffect(() => {
     if (editingIndex < 0 || keyboardHeight === 0) return;
+    // Don't yank rows that are already comfortably at the top of the list
+    if (editingIndex === 0) return;
+
     const timer = setTimeout(() => {
       listRef.current?.scrollToIndex({
         index: editingIndex,
@@ -486,10 +669,43 @@ export default function App() {
     });
   };
 
-  const toggleTodo = (id: string) => {
-    updateTodos((todos) =>
-      todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
-    );
+  const cancelReminder = async (todo: Todo) => {
+    if (todo.notificationId) {
+      try {
+        await Notifications.cancelScheduledNotificationAsync(
+          todo.notificationId,
+        );
+      } catch (e) {
+        console.warn("Could not cancel reminder", e);
+      }
+    }
+  };
+
+  const toggleTodo = async (id: string) => {
+    const todo = active.todos.find((t) => t.id === id);
+    if (!todo) return;
+
+    const nextDone = !todo.done;
+    if (nextDone) {
+      // marking done → cancel any reminder
+      await cancelReminder(todo);
+      updateTodos((todos) =>
+        todos.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                done: true,
+                notificationId: undefined,
+                reminderNextDate: undefined,
+              }
+            : t,
+        ),
+      );
+    } else {
+      updateTodos((todos) =>
+        todos.map((t) => (t.id === id ? { ...t, done: false } : t)),
+      );
+    }
   };
 
   const deleteTodo = (id: string) => {
@@ -500,8 +716,9 @@ export default function App() {
       title: "Delete task?",
       message: `"${todo.title}" will be removed.`,
       confirmLabel: "Delete",
-      onConfirm: () => {
+      onConfirm: async () => {
         if (editingId === id) setEditingId(null);
+        await cancelReminder(todo);
         updateTodos((todos) => todos.filter((t) => t.id !== id));
       },
     });
@@ -590,6 +807,81 @@ export default function App() {
     action?.();
   };
 
+  // ---------- Reminder handlers ----------
+
+  const openReminder = (todo: Todo) => {
+    setReminder({ todoId: todo.id, todoTitle: todo.title });
+    setReminderDays("");
+  };
+
+  const saveReminder = async () => {
+    const days = parseInt(reminderDays, 10);
+    if (!reminder || isNaN(days) || days < 1) return;
+
+    const todo = active.todos.find((t) => t.id === reminder.todoId);
+    if (!todo) return;
+
+    // Cancel existing reminder if any
+    if (todo.notificationId) {
+      await cancelReminder(todo);
+    }
+
+    const seconds = days * SECONDS_PER_DAY;
+
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "Task reminder",
+        body: todo.title,
+        data: { todoId: todo.id },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+        repeats: true,
+      },
+    });
+
+    const nextTrigger = Date.now() + seconds * 1000;
+
+    updateTodos((todos) =>
+      todos.map((t) =>
+        t.id === todo.id
+          ? { ...t, notificationId: id, reminderNextDate: nextTrigger }
+          : t,
+      ),
+    );
+
+    setReminder(null);
+    setReminderDays("");
+  };
+
+  const clearReminder = async () => {
+    if (!reminder) return;
+    const todo = active.todos.find((t) => t.id === reminder.todoId);
+    if (todo) await cancelReminder(todo);
+    updateTodos((todos) =>
+      todos.map((t) =>
+        t.id === reminder.todoId
+          ? { ...t, notificationId: undefined, reminderNextDate: undefined }
+          : t,
+      ),
+    );
+    setReminder(null);
+    setReminderDays("");
+  };
+
+  const currentReminderHasReminder = useMemo(() => {
+    if (!reminder) return false;
+    const todo = active.todos.find((t) => t.id === reminder.todoId);
+    return !!todo?.notificationId;
+  }, [reminder, active.todos]);
+
+  const currentReminderNextDate = useMemo(() => {
+    if (!reminder) return undefined;
+    const todo = active.todos.find((t) => t.id === reminder.todoId);
+    return todo?.reminderNextDate;
+  }, [reminder, active.todos]);
+
   if (!loaded) {
     return <View className="flex-1 bg-strip" />;
   }
@@ -608,7 +900,6 @@ export default function App() {
           className="flex-1"
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          {/* Tab strip — horizontally reorderable */}
           <View className="flex-row items-end bg-strip pt-2.5 pl-2.5">
             <ReorderableList
               horizontal
@@ -647,14 +938,13 @@ export default function App() {
           </View>
 
           <View className="flex-1 px-5 pt-2 bg-bg">
-            {/* Header */}
             <View className="flex-row items-start gap-3 mt-[18px]">
               <View className="flex-1">
                 {renaming ? (
                   <TextInput
                     className="p-0 text-[30px] leading-9 font-semibold text-ink border-b-2 border-accent"
                     style={{
-                      height: 40, // fixed height — same as Text below
+                      height: 40,
                       letterSpacing: -0.6,
                       paddingTop: 0,
                       paddingBottom: 0,
@@ -674,7 +964,7 @@ export default function App() {
                   <Text
                     className="text-[30px] font-semibold text-ink border-b-2 border-transparent"
                     style={{
-                      height: 40, // fixed height — same as TextInput above
+                      height: 40,
                       letterSpacing: -0.6,
                       includeFontPadding: false,
                       textAlignVertical: "center",
@@ -737,7 +1027,6 @@ export default function App() {
               </View>
             </View>
 
-            {/* Add task */}
             <View className="flex-row gap-2.5 mt-5 pb-4">
               <TextInput
                 className={[
@@ -783,9 +1072,6 @@ export default function App() {
               </Pressable>
             </View>
 
-            {/* Tasks — ReorderableList is a third-party component.
-                Do NOT pass className/contentContainerClassName here;
-                it crashes the NativeWind interop layer. */}
             <ReorderableList
               ref={listRef}
               data={sorted}
@@ -835,6 +1121,7 @@ export default function App() {
                   onSaveEdit={saveEdit}
                   onCancelEdit={() => setEditingId(null)}
                   onDelete={deleteTodo}
+                  onPressDate={openReminder}
                 />
               )}
             />
@@ -856,7 +1143,7 @@ export default function App() {
             accessibilityLabel="Dismiss dialog"
           >
             <Pressable
-              className="w-full max-w-[340px] bg-bg rounded-md border border-line p-5"
+              className="w-full max-w-[380px] bg-bg rounded-md border border-line p-5"
               onPress={() => {}}
             >
               <View className="w-10 h-10 rounded-lg bg-dangerSoft items-center justify-center mb-3.5">
@@ -906,6 +1193,22 @@ export default function App() {
             </Pressable>
           </Pressable>
         </Modal>
+
+        {/* Reminder dialog */}
+        <ReminderModal
+          visible={reminder !== null}
+          todoTitle={reminder?.todoTitle ?? ""}
+          daysText={reminderDays}
+          onChangeDays={setReminderDays}
+          onSave={saveReminder}
+          onClear={clearReminder}
+          onCancel={() => {
+            setReminder(null);
+            setReminderDays("");
+          }}
+          hasReminder={currentReminderHasReminder}
+          nextDate={currentReminderNextDate}
+        />
       </SafeAreaView>
     </GestureHandlerRootView>
   );
