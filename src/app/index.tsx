@@ -1217,7 +1217,7 @@ export default function App() {
               <View className="flex-row justify-end gap-2.5 mt-[22px]">
                 <Pressable
                   onPress={() => setConfirm(null)}
-                  className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-card border border-line"
+                  className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-card border border-line"
                   style={({ pressed }) =>
                     pressed
                       ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
@@ -1232,7 +1232,7 @@ export default function App() {
                 </Pressable>
                 <Pressable
                   onPress={runConfirm}
-                  className="min-w-[92px] h-[42px] rounded-lg px-4 items-center justify-center bg-danger"
+                  className="min-w-[92px] h-[42px] rounded-sm px-4 items-center justify-center bg-danger"
                   style={({ pressed }) =>
                     pressed
                       ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
