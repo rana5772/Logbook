@@ -15,7 +15,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View
+  View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, {
@@ -35,6 +35,7 @@ type Todo = {
   id: string;
   title: string;
   done: boolean;
+  createdAt: number; // epoch ms
 };
 
 type TodoList = {
@@ -86,6 +87,14 @@ const shadowStyles = StyleSheet.create({
     elevation: 8,
   },
 });
+
+function formatDate(ts: number) {
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+  });
+}
 
 function FadeRow({
   trigger,
@@ -217,45 +226,57 @@ function TaskRow({
             </Pressable>
           )}
         </View>
-        {isEditing ? (
-          <View className="flex-row gap-1.5">
-            <Pressable
-              onPress={onSaveEdit}
-              hitSlop={8}
-              className="w-8 h-[22px] rounded-[5px] items-center justify-center"
-              accessibilityRole="button"
-              accessibilityLabel="Save changes"
-            >
-              <Feather name="check" size={15} color={colors.ink} />
-            </Pressable>
-            <Pressable
-              onPress={onCancelEdit}
-              hitSlop={8}
-              className="w-8 h-[22px] rounded-[5px] items-center justify-center"
-              accessibilityRole="button"
-              accessibilityLabel="Cancel editing"
-            >
-              <Feather name="x" size={15} color={colors.inkSoft} />
-            </Pressable>
-          </View>
-        ) : (
-          <Pressable
-            onPress={() => onDelete(item.id)}
-            hitSlop={8}
-            className="w-8 h-[22px] rounded-[5px] items-center justify-center"
-            style={({ pressed }) =>
-              pressed ? { backgroundColor: colors.dangerSoft } : undefined
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`Delete ${item.title}`}
+        <View className="flex-row items-start gap-1.5">
+          <Text
+            className={[
+              "text-[11px] px-1.5 py-0.5 rounded border",
+              item.done
+                ? "text-faint/70 border-line/50"
+                : "text-faint border-line",
+            ].join(" ")}
           >
-            <Feather
-              name="x"
-              size={16}
-              color={item.done ? colors.faint : colors.danger}
-            />
-          </Pressable>
-        )}
+            {formatDate(item.createdAt)}
+          </Text>
+          {isEditing ? (
+            <>
+              <Pressable
+                onPress={onSaveEdit}
+                hitSlop={8}
+                className="w-8 h-[22px] rounded-[5px] items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Save changes"
+              >
+                <Feather name="check" size={15} color={colors.ink} />
+              </Pressable>
+              <Pressable
+                onPress={onCancelEdit}
+                hitSlop={8}
+                className="w-8 h-[22px] rounded-[5px] items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Cancel editing"
+              >
+                <Feather name="x" size={15} color={colors.inkSoft} />
+              </Pressable>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => onDelete(item.id)}
+              hitSlop={8}
+              className="w-8 h-[22px] rounded-[5px] items-center justify-center"
+              style={({ pressed }) =>
+                pressed ? { backgroundColor: colors.dangerSoft } : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${item.title}`}
+            >
+              <Feather
+                name="x"
+                size={16}
+                color={item.done ? colors.faint : colors.danger}
+              />
+            </Pressable>
+          )}
+        </View>
       </Reanimated.View>
     </FadeRow>
   );
@@ -375,11 +396,19 @@ export default function App() {
         if (raw) {
           const data = JSON.parse(raw);
           if (Array.isArray(data.lists) && data.lists.length > 0) {
-            setLists(data.lists);
+            const migrated: TodoList[] = data.lists.map((l: TodoList) => ({
+              ...l,
+              todos: l.todos.map((t: Todo) => ({
+                ...t,
+                createdAt:
+                  typeof t.createdAt === "number" ? t.createdAt : Date.now(),
+              })),
+            }));
+            setLists(migrated);
             setActiveId(
-              data.lists.some((l: TodoList) => l.id === data.activeId)
+              migrated.some((l) => l.id === data.activeId)
                 ? data.activeId
-                : data.lists[0].id,
+                : migrated[0].id,
             );
           }
         }
@@ -447,7 +476,10 @@ export default function App() {
   const addTodo = () => {
     const title = text.trim();
     if (!title) return;
-    updateTodos((todos) => [{ id: newId(), title, done: false }, ...todos]);
+    updateTodos((todos) => [
+      { id: newId(), title, done: false, createdAt: Date.now() },
+      ...todos,
+    ]);
     setText("");
     requestAnimationFrame(() => {
       listRef.current?.scrollToOffset({ offset: 0, animated: true });
