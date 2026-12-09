@@ -369,20 +369,24 @@ function TaskRow({
             <Pressable
               onPress={() => onPressDate(item)}
               hitSlop={6}
+              className={[
+                "flex-row items-center gap-1 px-1.5 py-0.5 rounded border",
+                item.notificationId ? "border-accent" : "border-line",
+              ].join(" ")}
               accessibilityRole="button"
               accessibilityLabel={`Set reminder for ${item.title}`}
             >
               <Text
                 className={[
-                  "text-[11px] px-1.5 py-0.5 rounded border",
-                  item.notificationId
-                    ? "text-accent border-accent/60"
-                    : "text-faint border-line",
+                  "text-[11px]",
+                  item.notificationId ? "text-accent" : "text-faint",
                 ].join(" ")}
               >
                 {formatDate(item.createdAt)}
-                {item.notificationId ? " 🔔" : ""}
               </Text>
+              {item.notificationId && (
+                <Feather name="bell" size={10} color={colors.accent} />
+              )}
             </Pressable>
           ) : (
             <Text
