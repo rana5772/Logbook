@@ -21,6 +21,8 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, {
   Easing,
+  FadeInDown,
+  FadeOutDown,
   interpolateColor,
   LinearTransition,
   useAnimatedStyle,
@@ -66,7 +68,13 @@ type ReminderState = {
   todoTitle: string;
 } | null;
 
+type UndoState = {
+  list: TodoList;
+  index: number;
+} | null;
+
 const FADE_MS = 400;
+const UNDO_MS = 5000;
 
 // Smooth slide when a row changes position (star, tick, un-star, un-tick, reorder)
 const ROW_LAYOUT_TRANSITION = LinearTransition.duration(320).easing(
@@ -655,6 +663,31 @@ export default function App() {
 
   const [loaded, setLoaded] = useState(false);
 
+  // ---------- Undo close tab ----------
+  const [undo, setUndo] = useState<UndoState>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dismissUndo = () => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = null;
+    setUndo(null);
+  };
+
+  const showUndo = (state: NonNullable<UndoState>) => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo(state);
+    undoTimer.current = setTimeout(() => {
+      undoTimer.current = null;
+      setUndo(null);
+    }, UNDO_MS);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+    };
+  }, []);
+
   // Request notification permissions once on mount
   useEffect(() => {
     (async () => {
@@ -926,6 +959,7 @@ export default function App() {
         setRenaming(false);
         setActiveId(rest[Math.min(idx, rest.length - 1)].id);
       }
+      showUndo({ list, index: idx });
     };
     if (list.todos.length === 0) return doClose();
     setConfirm({
@@ -934,6 +968,18 @@ export default function App() {
       confirmLabel: "Close list",
       onConfirm: doClose,
     });
+  };
+
+  const undoClose = () => {
+    if (!undo) return;
+    const { list, index } = undo;
+    setLists((prev) => {
+      const next = [...prev];
+      next.splice(Math.min(index, next.length), 0, list);
+      return next;
+    });
+    selectList(list.id);
+    dismissUndo();
   };
 
   const runConfirm = () => {
@@ -1402,6 +1448,43 @@ export default function App() {
           visible={themePickerOpen}
           onClose={() => setThemePickerOpen(false)}
         />
+
+        {/* Undo snackbar */}
+        {undo && (
+          <Reanimated.View
+            entering={FadeInDown.duration(200)}
+            exiting={FadeOutDown.duration(200)}
+            pointerEvents="box-none"
+            style={{
+              position: "absolute",
+              left: 20,
+              right: 20,
+              bottom: 24 + (Platform.OS === "android" ? keyboardHeight : 0),
+            }}
+          >
+            <View className="flex-row items-center gap-3 bg-card border border-line rounded-lg pl-4 pr-2 py-2">
+              <Text className="flex-1 text-sm text-ink" numberOfLines={1}>
+                Closed "{undo.list.name}"
+              </Text>
+              <Pressable
+                onPress={undoClose}
+                hitSlop={8}
+                className="h-9 px-3 rounded-sm items-center justify-center"
+                style={({ pressed }) =>
+                  pressed
+                    ? { opacity: 0.85, transform: [{ scale: 0.97 }] }
+                    : undefined
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`Undo closing ${undo.list.name}`}
+              >
+                <Text className="text-[15px] font-semibold text-accent">
+                  Undo
+                </Text>
+              </Pressable>
+            </View>
+          </Reanimated.View>
+        )}
       </SafeAreaView>
     </GestureHandlerRootView>
   );
